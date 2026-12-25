@@ -35,6 +35,7 @@ namespace BatteryBar
         internal string AudioDeviceName = "";
         internal bool AudioAutoReconnect = true;
         internal bool AudioAutoConnectOnStart = true;
+        internal bool AudioHeadsetOnly = true;
 
         private readonly Dictionary<string, string> aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DeviceKind> icons = new Dictionary<string, DeviceKind>(StringComparer.OrdinalIgnoreCase);
@@ -95,12 +96,13 @@ namespace BatteryBar
                         }
                         AudioDeviceId = Convert.ToString(settings.GetValue("AudioDeviceId", ""), CultureInfo.InvariantCulture) ?? "";
                         AudioDeviceName = Convert.ToString(settings.GetValue("AudioDeviceName", ""), CultureInfo.InvariantCulture) ?? "";
-                        string audioFlags = Convert.ToString(settings.GetValue("AudioFlags", "1|1"), CultureInfo.InvariantCulture) ?? "1|1";
+                        string audioFlags = Convert.ToString(settings.GetValue("AudioFlags", "1|1|1"), CultureInfo.InvariantCulture) ?? "1|1|1";
                         string[] audioParts = audioFlags.Split('|');
-                        if (audioParts.Length == 2)
+                        if (audioParts.Length >= 2)
                         {
                             AudioAutoReconnect = audioParts[0] != "0";
                             AudioAutoConnectOnStart = audioParts[1] != "0";
+                            AudioHeadsetOnly = audioParts.Length >= 3 ? audioParts[2] != "0" : true;
                         }
                         int themeVal;
                         if (int.TryParse(Convert.ToString(settings.GetValue("Theme", "0"), CultureInfo.InvariantCulture), out themeVal) &&
@@ -170,15 +172,16 @@ namespace BatteryBar
             FullAlert = full;
         }
 
-        internal void SaveAudioSettings(string deviceId, string deviceName, bool autoReconnect, bool autoConnectOnStart)
+        internal void SaveAudioSettings(string deviceId, string deviceName, bool autoReconnect, bool autoConnectOnStart, bool headsetOnly)
         {
             AudioDeviceId = deviceId ?? "";
             AudioDeviceName = deviceName ?? "";
             AudioAutoReconnect = autoReconnect;
             AudioAutoConnectOnStart = autoConnectOnStart;
+            AudioHeadsetOnly = headsetOnly;
             Write("AudioDeviceId", AudioDeviceId, RegistryValueKind.String);
             Write("AudioDeviceName", AudioDeviceName, RegistryValueKind.String);
-            Write("AudioFlags", (autoReconnect ? "1" : "0") + "|" + (autoConnectOnStart ? "1" : "0"), RegistryValueKind.String);
+            Write("AudioFlags", (autoReconnect ? "1" : "0") + "|" + (autoConnectOnStart ? "1" : "0") + "|" + (headsetOnly ? "1" : "0"), RegistryValueKind.String);
         }
 
         internal bool IsShown(string id) { return Contains(ShownDevices, id); }

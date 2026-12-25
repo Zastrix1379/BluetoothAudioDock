@@ -32,7 +32,7 @@ namespace BatteryBar
         private readonly FluentButton prevPageBtn, nextPageBtn;
         private readonly FluentButton audioActionBtn, audioScanBtn;
         private readonly FluentSlider phoneSlider, masterSlider;
-        private readonly FluentToggle autoReconnectToggle, autoStartToggle;
+        private readonly FluentToggle autoReconnectToggle, autoStartToggle, headsetOnlyToggle;
 
         // Settings controls
         private readonly SegmentTabs themeSeg, placementSeg, intervalSeg, lowLevelSeg;
@@ -172,21 +172,29 @@ namespace BatteryBar
             };
             Controls.Add(masterSlider);
 
-            autoReconnectToggle = new FluentToggle("断线自动重连（防掉线守护）")
+            autoReconnectToggle = new FluentToggle("断线自动重连")
             {
-                Bounds = new Rectangle(Theme.S(34), Theme.S(328), Theme.S(224), Theme.S(28)),
+                Bounds = new Rectangle(Theme.S(34), Theme.S(323), Theme.S(218), Theme.S(26)),
                 BackdropColor = () => Theme.Current.Card
             };
             autoReconnectToggle.CheckedChanged += delegate { if (!syncing) audioBridge.AutoReconnect = autoReconnectToggle.Checked; };
             Controls.Add(autoReconnectToggle);
 
-            autoStartToggle = new FluentToggle("启动时自动连接")
+            autoStartToggle = new FluentToggle("启动自动连接")
             {
-                Bounds = new Rectangle(Theme.S(282), Theme.S(328), Theme.S(224), Theme.S(28)),
+                Bounds = new Rectangle(Theme.S(286), Theme.S(323), Theme.S(218), Theme.S(26)),
                 BackdropColor = () => Theme.Current.Card
             };
             autoStartToggle.CheckedChanged += delegate { if (!syncing) audioBridge.AutoConnectOnStart = autoStartToggle.Checked; };
             Controls.Add(autoStartToggle);
+
+            headsetOnlyToggle = new FluentToggle("仅连接耳机时播放手机音频（防止电脑外放）")
+            {
+                Bounds = new Rectangle(Theme.S(34), Theme.S(352), Theme.S(470), Theme.S(26)),
+                BackdropColor = () => Theme.Current.Card
+            };
+            headsetOnlyToggle.CheckedChanged += delegate { if (!syncing) audioBridge.HeadsetOnly = headsetOnlyToggle.Checked; };
+            Controls.Add(headsetOnlyToggle);
 
             // Settings controls
             themeSeg = new SegmentTabs(new[] { "跟随系统", "浅色", "深色" })
@@ -354,6 +362,7 @@ namespace BatteryBar
                 syncing = true;
                 autoReconnectToggle.Checked = audioBridge.AutoReconnect;
                 autoStartToggle.Checked = audioBridge.AutoConnectOnStart;
+                headsetOnlyToggle.Checked = audioBridge.HeadsetOnly;
                 syncing = false;
 
                 switch (snapshot.State)
@@ -412,6 +421,7 @@ namespace BatteryBar
                 startupToggle.Checked = preferences.RunOnLogin;
                 autoReconnectToggle.Checked = audioBridge.AutoReconnect;
                 autoStartToggle.Checked = audioBridge.AutoConnectOnStart;
+                headsetOnlyToggle.Checked = audioBridge.HeadsetOnly;
             }
             finally { syncing = false; }
         }
@@ -477,6 +487,7 @@ namespace BatteryBar
 
             autoReconnectToggle.Visible = tab == 1;
             autoStartToggle.Visible = tab == 1;
+            headsetOnlyToggle.Visible = tab == 1;
 
             bool isSettings = tab == 3;
             themeSeg.Visible = isSettings;
@@ -807,28 +818,29 @@ namespace BatteryBar
                 }
             }
 
-            // Toggle strip card
-            var toggleCard = new RectangleF(20, 322, WinW - 40, 40);
+            // Toggle strip card (2 rows: reconnect/startup + headset-only guard)
+            var toggleCard = new RectangleF(20, 319, WinW - 40, 62);
             Theme.FillRound(g, toggleCard, 10, p.Card);
             Theme.DrawRound(g, toggleCard, 10, p.Border);
+            Theme.Divider(g, 34, 350, WinW - 34, 350, p.Divider);
 
             // Log card
-            Theme.Text(g, "连接与守护日志（滚轮翻看）", 22, 370, 11, p.Muted, TypeWeight.Medium);
-            var logCard = new RectangleF(20, 388, WinW - 40, 76);
-            Theme.FillRound(g, logCard, 12, p.Card);
-            Theme.DrawRound(g, logCard, 12, p.Border);
+            Theme.Text(g, "连接与守护日志（滚轮翻看）", 22, 388, 10.5f, p.Muted, TypeWeight.Medium);
+            var logCard = new RectangleF(20, 405, WinW - 40, 60);
+            Theme.FillRound(g, logCard, 10, p.Card);
+            Theme.DrawRound(g, logCard, 10, p.Border);
 
             if (audioSnap != null && audioSnap.Logs.Length > 0)
             {
                 int total = audioSnap.Logs.Length;
                 int end = Math.Max(0, total - logScrollOffset);
-                int start = Math.Max(0, end - 4);
+                int start = Math.Max(0, end - 3);
                 for (int i = start; i < end; i++)
-                    Theme.TextClipped(g, audioSnap.Logs[i], 32, 395 + (i - start) * 16.5f, WinW - 64, 10f, p.Muted, TypeWeight.Regular);
+                    Theme.TextClipped(g, audioSnap.Logs[i], 32, 411 + (i - start) * 16.5f, WinW - 64, 10f, p.Muted, TypeWeight.Regular);
             }
             else
             {
-                Theme.Text(g, "暂无日志记录", 32, 418, 11, p.Muted);
+                Theme.Text(g, "暂无日志记录", 32, 428, 11, p.Muted);
             }
         }
 

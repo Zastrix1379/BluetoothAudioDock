@@ -64,6 +64,7 @@ namespace BatteryBar
         private string detailText = "未连接";
         private AudioDeviceEntry[] devices = new AudioDeviceEntry[0];
         private bool wantConnected;
+        private bool pausedByNoHeadset;
         private bool connecting;
         private bool disposed;
         private int generation;
@@ -88,7 +89,7 @@ namespace BatteryBar
                     BeginConnectInternal(true);
             };
 
-            healthTimer = new System.Windows.Forms.Timer { Interval = 10000 };
+            healthTimer = new System.Windows.Forms.Timer { Interval = 2500 };
             healthTimer.Tick += delegate { CheckConnectionHealth(); };
             healthTimer.Start();
 
@@ -130,12 +131,12 @@ namespace BatteryBar
             get { return preferences.AudioAutoReconnect; }
             set
             {
-                preferences.SaveAudioSettings(preferences.AudioDeviceId, preferences.AudioDeviceName, value, preferences.AudioAutoConnectOnStart);
+                preferences.SaveAudioSettings(preferences.AudioDeviceId, preferences.AudioDeviceName, value, preferences.AudioAutoConnectOnStart, preferences.AudioHeadsetOnly);
                 AppendLog(value ? "已开启断线自动重连" : "已关闭断线自动重连");
                 if (!value)
                 {
                     reconnectTimer.Stop();
-                    if (state == AudioBridgeState.Reconnecting)
+                    if (state == AudioBridgeState.Reconnecting && !pausedByNoHeadset)
                     {
                         wantConnected = false;
                         state = AudioBridgeState.Disconnected;
@@ -151,8 +152,28 @@ namespace BatteryBar
             get { return preferences.AudioAutoConnectOnStart; }
             set
             {
-                preferences.SaveAudioSettings(preferences.AudioDeviceId, preferences.AudioDeviceName, preferences.AudioAutoReconnect, value);
+                preferences.SaveAudioSettings(preferences.AudioDeviceId, preferences.AudioDeviceName, preferences.AudioAutoReconnect, value, preferences.AudioHeadsetOnly);
                 AppendLog(value ? "已开启启动时自动连接" : "已关闭启动时自动连接");
+                NotifyChanged();
+            }
+        }
+
+        internal bool HeadsetOnly
+        {
+            get { return preferences.AudioHeadsetOnly; }
+            set
+            {
+                preferences.SaveAudioSettings(preferences.AudioDeviceId, preferences.AudioDeviceName, preferences.AudioAutoReconnect, preferences.AudioAutoConnectOnStart, value);
+                AppendLog(value ? "已开启仅连耳机时播放（防外放）" : "已关闭仅连耳机限制（允许电脑外放）");
+                if (value)
+                {
+                    CheckHeadsetPolicy();
+                }
+                else if (pausedByNoHeadset && wantConnected && !string.IsNullOrEmpty(activeDeviceId))
+                {
+                    pausedByNoHeadset = false;
+                    BeginConnectInternal(false);
+                }
                 NotifyChanged();
             }
         }
@@ -215,13 +236,18 @@ namespace BatteryBar
         internal void OnBluetoothHardwareChanged()
         {
             if (disposed || demo || !supported) return;
-            if (wantConnected && state == AudioBridgeState.Reconnecting && !connecting)
+            PostToUi(delegate
             {
-                AppendLog("检测到蓝牙设备变化，立即尝试重连");
-                reconnectTimer.Stop();
-                reconnectTimer.Interval = 1500;
-                reconnectTimer.Start();
-            }
+                if (disposed) return;
+                CheckHeadsetPolicy();
+                if (wantConnected && !pausedByNoHeadset && state == AudioBridgeState.Reconnecting && !connecting)
+                {
+                    AppendLog("检测到蓝牙设备变化，立即尝试重连");
+                    reconnectTimer.Stop();
+                    reconnectTimer.Interval = 1500;
+                    reconnectTimer.Start();
+                }
+            });
         }
 
         internal async void RefreshDevicesAsync(bool autoConnectAfter = false)
@@ -291,7 +317,7 @@ namespace BatteryBar
             bool changed = !string.Equals(activeDeviceId, deviceId, StringComparison.OrdinalIgnoreCase);
             activeDeviceId = deviceId;
             activeDeviceName = string.IsNullOrWhiteSpace(deviceName) ? "蓝牙设备" : deviceName.Trim();
-            preferences.SaveAudioSettings(activeDeviceId, activeDeviceName, preferences.AudioAutoReconnect, preferences.AudioAutoConnectOnStart);
+            preferences.SaveAudioSettings(activeDeviceId, activeDeviceName, preferences.AudioAutoReconnect, preferences.AudioAutoConnectOnStart, preferences.AudioHeadsetOnly);
             if (connectNow)
                 Connect(activeDeviceId, activeDeviceName);
             else if (changed)
@@ -328,9 +354,10 @@ namespace BatteryBar
             if (disposed || !supported || string.IsNullOrEmpty(deviceId)) return;
             activeDeviceId = deviceId;
             if (!string.IsNullOrWhiteSpace(deviceName)) activeDeviceName = deviceName.Trim();
-            preferences.SaveAudioSettings(activeDeviceId, activeDeviceName, preferences.AudioAutoReconnect, preferences.AudioAutoConnectOnStart);
+            preferences.SaveAudioSettings(activeDeviceId, activeDeviceName, preferences.AudioAutoReconnect, preferences.AudioAutoConnectOnStart, preferences.AudioHeadsetOnly);
 
             wantConnected = true;
+            pausedByNoHeadset = false;
             retryIndex = 0;
             reconnectTimer.Stop();
 
@@ -343,6 +370,20 @@ namespace BatteryBar
                 return;
             }
 
+            if (preferences.AudioHeadsetOnly)
+            {
+                string endpoint;
+                if (!SystemAudioVolume.IsDefaultOutputHeadset(out endpoint))
+                {
+                    pausedByNoHeadset = true;
+                    state = AudioBridgeState.Reconnecting;
+                    detailText = "未连接耳机，已暂停防外放（连上耳机自动连接）";
+                    AppendLog("当前输出非耳机（" + (string.IsNullOrEmpty(endpoint) ? "未知" : endpoint) + "），等待连接耳机…");
+                    NotifyChanged();
+                    return;
+                }
+            }
+
             BeginConnectInternal(false);
         }
 
@@ -350,6 +391,7 @@ namespace BatteryBar
         {
             if (disposed) return;
             wantConnected = false;
+            pausedByNoHeadset = false;
             reconnectTimer.Stop();
             generation++;
             connecting = false;
@@ -464,9 +506,41 @@ namespace BatteryBar
             });
         }
 
+        private void CheckHeadsetPolicy()
+        {
+            if (disposed || demo || !supported || !preferences.AudioHeadsetOnly) return;
+            if (!wantConnected) return;
+            string endpoint;
+            bool hasHeadset = SystemAudioVolume.IsDefaultOutputHeadset(out endpoint);
+            if (!hasHeadset)
+            {
+                if (!pausedByNoHeadset)
+                {
+                    pausedByNoHeadset = true;
+                    reconnectTimer.Stop();
+                    generation++;
+                    connecting = false;
+                    ReleaseConnection();
+                    state = AudioBridgeState.Reconnecting;
+                    detailText = "未连接耳机，已暂停防外放（连上耳机自动恢复）";
+                    AppendLog("耳机已断开（当前输出：" + (string.IsNullOrEmpty(endpoint) ? "扬声器" : endpoint) + "），已自动暂停手机音频");
+                    NotifyChanged();
+                }
+            }
+            else if (pausedByNoHeadset)
+            {
+                pausedByNoHeadset = false;
+                retryIndex = 0;
+                AppendLog("检测到耳机已连接（" + endpoint + "），自动恢复手机音频");
+                BeginConnectInternal(true);
+            }
+        }
+
         private void CheckConnectionHealth()
         {
-            if (disposed || demo || !supported || connecting) return;
+            if (disposed || demo || !supported) return;
+            CheckHeadsetPolicy();
+            if (pausedByNoHeadset || connecting) return;
             if (connection == null) return;
             try
             {

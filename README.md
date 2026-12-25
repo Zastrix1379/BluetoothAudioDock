@@ -18,7 +18,7 @@
 
 - **Unified 4-in-1 Control Center / 统一控制中心面板**
   - **概览 (Overview)**: Wireless peripheral battery cards + quick Bluetooth phone audio toggle & dual volume sliders. Click any card to inspect its 24h battery curve.
-  - **手机音频 (Phone Audio)**: Windows native `AudioPlaybackConnection` receiver with auto-reconnect watchdog, sleep/resume recovery, paired device selector, and live connection logs.
+  - **手机音频 (Phone Audio)**: Windows native `AudioPlaybackConnection` receiver with auto-reconnect watchdog, **headset-only anti-speaker guard**, sleep/resume recovery, paired device selector, and live connection logs.
   - **设备 (Devices)**: Manage all discovered peripherals (inline rename, custom icon cycling, toggle taskbar display, hide/restore) + **24-hour active battery history line chart**.
   - **设置 (Settings)**: Theme switching (System / Light / Dark), taskbar strip placement, refresh interval, low-battery threshold, notifications, and start-on-login.
 - **Win11 Fluent Theme (Light / Dark / System) / 深浅色自适应主题**
