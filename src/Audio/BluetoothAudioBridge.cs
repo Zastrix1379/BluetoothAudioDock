@@ -65,6 +65,7 @@ namespace BatteryBar
         private AudioDeviceEntry[] devices = new AudioDeviceEntry[0];
         private bool wantConnected;
         private bool pausedByNoHeadset;
+        private string lastHeadsetEndpoint = "";
         private bool connecting;
         private bool disposed;
         private int generation;
@@ -427,14 +428,14 @@ namespace BatteryBar
                 if (next == null)
                     throw new InvalidOperationException("无法创建连接对象（请确认手机已与电脑配对）");
 
-                await AwaitAction(next.StartAsync());
+                await AwaitActionWithTimeout(next.StartAsync(), 8000);
                 if (disposed || token != generation || !wantConnected)
                 {
                     SafeDispose(next);
                     return;
                 }
 
-                AudioPlaybackConnectionOpenResult openResult = await AwaitOp(next.OpenAsync());
+                AudioPlaybackConnectionOpenResult openResult = await AwaitOpWithTimeout(next.OpenAsync(), 10000);
                 if (disposed || token != generation || !wantConnected)
                 {
                     SafeDispose(next);
@@ -532,6 +533,7 @@ namespace BatteryBar
             bool hasHeadset = SystemAudioVolume.IsDefaultOutputHeadset(out endpoint);
             if (!hasHeadset)
             {
+                lastHeadsetEndpoint = "";
                 if (!pausedByNoHeadset)
                 {
                     pausedByNoHeadset = true;
@@ -548,9 +550,35 @@ namespace BatteryBar
             else if (pausedByNoHeadset)
             {
                 pausedByNoHeadset = false;
+                lastHeadsetEndpoint = endpoint ?? "";
                 retryIndex = 0;
-                AppendLog("检测到耳机已连接（" + endpoint + "），自动恢复手机音频");
-                BeginConnectInternal(true);
+                state = AudioBridgeState.Reconnecting;
+                detailText = "检测到耳机已连接，等待音频就绪…";
+                AppendLog("检测到耳机已连接（" + endpoint + "），2 秒后自动恢复手机音频");
+                reconnectTimer.Stop();
+                reconnectTimer.Interval = 2000;
+                reconnectTimer.Start();
+                NotifyChanged();
+            }
+            else if (!string.IsNullOrEmpty(endpoint) && !string.IsNullOrEmpty(lastHeadsetEndpoint) &&
+                !string.Equals(endpoint, lastHeadsetEndpoint, StringComparison.OrdinalIgnoreCase))
+            {
+                lastHeadsetEndpoint = endpoint;
+                AppendLog("检测到切换耳机（" + endpoint + "），刷新手机音频连接");
+                retryIndex = 0;
+                ReleaseConnection();
+                generation++;
+                connecting = false;
+                state = AudioBridgeState.Reconnecting;
+                detailText = "已切换耳机，正在重新接管手机音频…";
+                reconnectTimer.Stop();
+                reconnectTimer.Interval = 2000;
+                reconnectTimer.Start();
+                NotifyChanged();
+            }
+            else if (!string.IsNullOrEmpty(endpoint))
+            {
+                lastHeadsetEndpoint = endpoint;
             }
         }
 
@@ -690,6 +718,30 @@ namespace BatteryBar
             if (ex == null) return "未知错误";
             string text = (ex.Message ?? ex.GetType().Name).Replace('\r', ' ').Replace('\n', ' ').Trim();
             return text.Length > 70 ? text.Substring(0, 70) + "…" : text;
+        }
+
+        private static async Task<T> AwaitOpWithTimeout<T>(IAsyncOperation<T> operation, int timeoutMs)
+        {
+            Task<T> task = AwaitOp(operation);
+            Task completed = await Task.WhenAny(task, Task.Delay(timeoutMs));
+            if (completed != task)
+            {
+                try { operation.Cancel(); } catch (Exception) { }
+                throw new TimeoutException("蓝牙音频连接响应超时");
+            }
+            return await task;
+        }
+
+        private static async Task AwaitActionWithTimeout(IAsyncAction action, int timeoutMs)
+        {
+            Task task = AwaitAction(action);
+            Task completed = await Task.WhenAny(task, Task.Delay(timeoutMs));
+            if (completed != task)
+            {
+                try { action.Cancel(); } catch (Exception) { }
+                throw new TimeoutException("蓝牙音频初始化超时");
+            }
+            await task;
         }
 
         private static Task<T> AwaitOp<T>(IAsyncOperation<T> operation)
