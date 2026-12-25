@@ -1,0 +1,10 @@
+dist/
+*.exe
+*.pdb
+*.user
+*.suo
+*.log
+BatteryBar-Device-Diagnostics.txt
+.vs/
+bin/
+obj/
