@@ -40,6 +40,7 @@ namespace BatteryBar
 
         // Inline rename box for Devices tab
         private readonly TextBox renameBox;
+        private readonly Timer volumeSyncTimer;
         private string renamingDeviceId;
 
         // State
@@ -307,6 +308,13 @@ namespace BatteryBar
                 if (renameBox.Visible) return;
                 Hide();
             };
+            volumeSyncTimer = new Timer { Interval = 1500 };
+            volumeSyncTimer.Tick += delegate
+            {
+                if (Visible && (tabs.SelectedIndex == 0 || tabs.SelectedIndex == 1))
+                    SyncVolumes();
+            };
+
             VisibleChanged += delegate
             {
                 if (Visible)
@@ -314,13 +322,19 @@ namespace BatteryBar
                     SyncSettingsUI();
                     SyncVolumes();
                     LayoutActiveTab();
+                    volumeSyncTimer.Start();
                     Invalidate();
+                }
+                else
+                {
+                    volumeSyncTimer.Stop();
                 }
             };
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             {
                 if (e.CloseReason != CloseReason.UserClosing) return;
                 e.Cancel = true;
+                volumeSyncTimer.Stop();
                 CancelRename();
                 Hide();
             };

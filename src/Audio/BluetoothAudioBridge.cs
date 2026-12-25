@@ -276,6 +276,13 @@ namespace BatteryBar
                 list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
                 lock (sync)
                 {
+                    if (!string.IsNullOrEmpty(activeDeviceId) &&
+                        (state == AudioBridgeState.Connected || state == AudioBridgeState.Connecting) &&
+                        !list.Any(d => string.Equals(d.Id, activeDeviceId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        list.Add(new AudioDeviceEntry(activeDeviceId, activeDeviceName));
+                        list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+                    }
                     devices = list.ToArray();
                     AudioDeviceEntry matched = devices.FirstOrDefault(d => string.Equals(d.Id, activeDeviceId, StringComparison.OrdinalIgnoreCase));
                     if (matched != null) activeDeviceName = matched.Name;
@@ -448,6 +455,17 @@ namespace BatteryBar
                 retryIndex = 0;
                 state = AudioBridgeState.Connected;
                 detailText = "已连接 · 手机声音正通过电脑播放";
+                lock (sync)
+                {
+                    if (!string.IsNullOrEmpty(activeDeviceId) &&
+                        !devices.Any(d => string.Equals(d.Id, activeDeviceId, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var nextList = devices.ToList();
+                        nextList.Add(new AudioDeviceEntry(activeDeviceId, activeDeviceName));
+                        nextList.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
+                        devices = nextList.ToArray();
+                    }
+                }
                 AppendLog((isRetry ? "自动重连成功：" : "已连接：") + activeDeviceName);
                 NotifyChanged();
                 ScheduleDelayedVolumeRefresh(token);
