@@ -75,4 +75,4 @@ BluetoothAudioDock/
 ## Credits & License / 致谢与许可
 
 - Built upon [Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor) (MIT License).
-- Released under the [MIT License](LICENSE).
+- Released under the [MIT-NC License (MIT + No-Claude Clause)](LICENSE).
